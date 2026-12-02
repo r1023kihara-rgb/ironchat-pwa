@@ -396,13 +396,13 @@
 
     <!-- MODAL 2: HISTORY & ANALYTICS -->
     <div id="historyModal" class="hidden fixed md:absolute inset-0 z-40 bg-gym-bg flex flex-col">
-      <div class="shrink-0 flex items-center justify-between px-4 py-3.5 bg-gym-surface border-b border-gym-border">
+      <div class="shrink-0 flex items-center justify-between px-4 pt-[calc(0.9rem+env(safe-area-inset-top))] pb-3.5 bg-gym-surface border-b border-gym-border">
         <div class="flex items-center gap-2">
           <i data-lucide="bar-chart-3" class="w-5 h-5 text-gym-neon"></i>
           <h2 class="text-base font-extrabold text-white">全トレーニング履歴 & 推移</h2>
         </div>
-        <button id="closeHistoryModalBtn" type="button" class="p-2 rounded-xl bg-gym-card border border-gym-border text-zinc-300 hover:text-white">
-          <i data-lucide="x" class="w-4 h-4"></i>
+        <button id="closeHistoryModalBtn" type="button" aria-label="履歴を閉じる" class="w-11 h-11 rounded-xl bg-gym-card border border-zinc-600 text-white hover:border-gym-neon flex items-center justify-center active:scale-95 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
@@ -411,7 +411,7 @@
         <button id="tabByExercise" type="button" class="flex-1 py-2 rounded-xl text-xs font-bold bg-gym-card text-zinc-300 border border-gym-border transition">種目別・推移</button>
       </div>
 
-      <div id="historyContent" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3"></div>
+      <div id="historyContent" class="flex-1 overflow-y-auto custom-scroll p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3"></div>
     </div>
 
     <!-- MODAL 3: GOOGLE CALENDAR EXPORT / SYNC -->
@@ -500,6 +500,16 @@
             </div>
             <button id="soundToggleBtn" type="button" class="w-12 h-7 rounded-full bg-gym-neon relative transition-colors">
               <span id="soundToggleKnob" class="block w-5 h-5 rounded-full bg-white transition-transform translate-x-6"></span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between p-3 rounded-xl bg-gym-card border border-gym-border">
+            <div>
+              <div class="text-sm font-semibold text-white">タイマー終了の通知</div>
+              <div class="text-[11px] text-zinc-400">休憩終了時にシステム通知を表示</div>
+            </div>
+            <button id="notifToggleBtn" type="button" class="w-12 h-7 rounded-full bg-zinc-700 relative transition-colors">
+              <span id="notifToggleKnob" class="block w-5 h-5 rounded-full bg-white transition-transform translate-x-1"></span>
             </button>
           </div>
 
@@ -904,7 +914,8 @@
             defaultRestSec: 90,
             soundEnabled: true,
             autoSendVoice: false,
-            marvelEffects: true
+            marvelEffects: true,
+            notifyEnabled: true
           },
           records,
           messages
@@ -934,6 +945,7 @@
           }
           if (!parsed.dayStatuses) parsed.dayStatuses = {};
           if (typeof parsed.settings.marvelEffects !== 'boolean') parsed.settings.marvelEffects = true;
+          if (typeof parsed.settings.notifyEnabled !== 'boolean') parsed.settings.notifyEnabled = true;
           return parsed;
         } catch (e) {
           return buildInitialSeedState();
@@ -952,12 +964,55 @@
       let selectedBodyPart = 'すべて';
       let trendChartInstance = null;
 
-      // Timer state
+      // Timer state (timestamp-based so switching apps on iPhone keeps counting accurately)
+      const TIMER_STORAGE_KEY = STORAGE_KEY + '_timer';
       let timerRemaining = state.settings.defaultRestSec;
       let timerTotal = state.settings.defaultRestSec;
+      let timerEndTime = null;
       let timerRunning = false;
       let timerInterval = null;
       let audioCtx = null;
+
+      function saveTimerState() {
+        try {
+          localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify({
+            timerEndTime,
+            timerTotal,
+            timerRemaining,
+            timerRunning
+          }));
+        } catch (e) {}
+      }
+
+      function restoreTimerState() {
+        try {
+          const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (!saved) return;
+          if (typeof saved.timerTotal === 'number' && saved.timerTotal > 0) {
+            timerTotal = saved.timerTotal;
+          }
+          if (saved.timerRunning && typeof saved.timerEndTime === 'number') {
+            timerEndTime = saved.timerEndTime;
+            const rem = Math.max(0, Math.ceil((timerEndTime - Date.now()) / 1000));
+            timerRemaining = rem;
+            if (rem > 0) {
+              timerRunning = true;
+              startTimerTicker();
+            } else {
+              timerRunning = false;
+              timerEndTime = null;
+              saveTimerState();
+              triggerTimerCompleteAlert();
+            }
+          } else if (typeof saved.timerRemaining === 'number') {
+            timerRemaining = saved.timerRemaining;
+            timerRunning = false;
+            timerEndTime = null;
+          }
+        } catch (e) {}
+      }
 
       // DOM refs
       const chatTimeline = document.getElementById('chatTimeline');
@@ -1022,6 +1077,8 @@
       const closeSettingsModalBtn = document.getElementById('closeSettingsModalBtn');
       const soundToggleBtn = document.getElementById('soundToggleBtn');
       const soundToggleKnob = document.getElementById('soundToggleKnob');
+      const notifToggleBtn = document.getElementById('notifToggleBtn');
+      const notifToggleKnob = document.getElementById('notifToggleKnob');
       const autoSendVoiceToggleBtn = document.getElementById('autoSendVoiceToggleBtn');
       const autoSendVoiceKnob = document.getElementById('autoSendVoiceKnob');
       const marvelFxToggleBtn = document.getElementById('marvelFxToggleBtn');
@@ -1198,8 +1255,42 @@
         } catch (e) {}
       }
 
+      function sendTimerNotification(customBody) {
+        if (!state.settings.notifyEnabled) return;
+        try {
+          if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+          const title = '⏱ インターバル終了！';
+          const body = customBody || `${state.activeExercise} の次のセットへ！さっさとバーベル握れよ！`;
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then((reg) => {
+              if (reg && reg.showNotification) {
+                reg.showNotification(title, { body, icon: './icon-192.png', badge: './icon-192.png', tag: 'ironchat-rest-timer', renotify: true });
+              } else {
+                new Notification(title, { body, icon: './icon-192.png' });
+              }
+            }).catch(() => {
+              try { new Notification(title, { body }); } catch (e) {}
+            });
+          } else {
+            new Notification(title, { body });
+          }
+        } catch (e) {}
+      }
+
+      function requestNotifPermissionIfNeeded() {
+        if (!state.settings.notifyEnabled) return;
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            Notification.requestPermission().catch(() => {});
+          }
+        } catch (e) {}
+      }
+
       function triggerTimerCompleteAlert() {
         playTimerChime();
+        const hero = pickRandomHero();
+        const timerLine = hero.timerLines[Math.floor(Math.random() * hero.timerLines.length)];
+        sendTimerNotification(timerLine);
         try {
           if (navigator.vibrate) {
             navigator.vibrate([220, 100, 220, 100, 300]);
@@ -1209,7 +1300,19 @@
         void flashOverlay.offsetWidth;
         flashOverlay.classList.add('flash-alert');
         showToast('⏱ インターバル終了！次のセットへ');
-        triggerHeroCutIn('timer');
+        if (state.settings.marvelEffects) {
+          state.messages.push({
+            id: `msg_h_t_${Date.now()}`,
+            date: getLocalDateStr(),
+            time: nowTimeStr(),
+            type: 'hero',
+            heroId: hero.id,
+            text: `⏱ ${timerLine}`
+          });
+          saveState();
+          renderChat();
+          triggerHeroCutIn('timer', timerLine, hero);
+        }
       }
 
       // --- TIMER CONTROLS ---
@@ -1240,12 +1343,39 @@
         lucide.createIcons({ root: timerToggleBtn.parentElement });
       }
 
-      function startTimer(customSec) {
-        ensureAudioCtx();
+      function syncTimerFromClock() {
+        if (!timerRunning || !timerEndTime) return;
+        const rem = Math.max(0, Math.ceil((timerEndTime - Date.now()) / 1000));
+        if (rem !== timerRemaining) {
+          timerRemaining = rem;
+          if (timerRemaining <= 0) {
+            timerRemaining = 0;
+            timerRunning = false;
+            timerEndTime = null;
+            if (timerInterval) {
+              clearInterval(timerInterval);
+              timerInterval = null;
+            }
+            saveTimerState();
+            renderTimer();
+            triggerTimerCompleteAlert();
+            return;
+          }
+          renderTimer();
+        }
+      }
+
+      function startTimerTicker() {
         if (timerInterval) {
           clearInterval(timerInterval);
           timerInterval = null;
         }
+        timerInterval = setInterval(syncTimerFromClock, 250);
+      }
+
+      function startTimer(customSec) {
+        ensureAudioCtx();
+        requestNotifPermissionIfNeeded();
         if (typeof customSec === 'number') {
           timerTotal = customSec;
           timerRemaining = customSec;
@@ -1253,30 +1383,24 @@
           timerTotal = state.settings.defaultRestSec;
           timerRemaining = state.settings.defaultRestSec;
         }
+        timerEndTime = Date.now() + timerRemaining * 1000;
         timerRunning = true;
+        saveTimerState();
         renderTimer();
-
-        timerInterval = setInterval(() => {
-          timerRemaining -= 1;
-          if (timerRemaining <= 0) {
-            timerRemaining = 0;
-            timerRunning = false;
-            clearInterval(timerInterval);
-            timerInterval = null;
-            renderTimer();
-            triggerTimerCompleteAlert();
-            return;
-          }
-          renderTimer();
-        }, 1000);
+        startTimerTicker();
       }
 
       function pauseTimer() {
+        if (timerRunning && timerEndTime) {
+          timerRemaining = Math.max(0, Math.ceil((timerEndTime - Date.now()) / 1000));
+        }
         timerRunning = false;
+        timerEndTime = null;
         if (timerInterval) {
           clearInterval(timerInterval);
           timerInterval = null;
         }
+        saveTimerState();
         renderTimer();
       }
 
@@ -1284,17 +1408,30 @@
         pauseTimer();
         timerTotal = state.settings.defaultRestSec;
         timerRemaining = state.settings.defaultRestSec;
+        saveTimerState();
         renderTimer();
       }
 
       function extendTimer(sec) {
-        timerRemaining += sec;
+        if (timerRunning && timerEndTime) {
+          timerEndTime += sec * 1000;
+          timerRemaining = Math.max(0, Math.ceil((timerEndTime - Date.now()) / 1000));
+        } else {
+          timerRemaining += sec;
+        }
         if (timerRemaining > timerTotal) {
           timerTotal = timerRemaining;
         }
+        saveTimerState();
         renderTimer();
         showToast(`+${sec}秒延長しました`);
       }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') syncTimerFromClock();
+      });
+      window.addEventListener('focus', syncTimerFromClock);
+      window.addEventListener('pageshow', syncTimerFromClock);
 
       timerToggleBtn.addEventListener('click', () => {
         if (timerRunning) pauseTimer();
@@ -1603,6 +1740,24 @@
       });
 
       // --- GOOGLE CALENDAR EXPORT MODAL ---
+      function aggregateDayRecords(recs) {
+        const grouped = [];
+        const map = new Map();
+        recs.forEach((r) => {
+          const key = `${r.exercise}__${r.weight}__${r.reps}`;
+          if (map.has(key)) {
+            const entry = map.get(key);
+            entry.sets += r.sets;
+            entry.volume = Math.round((entry.volume + r.volume) * 10) / 10;
+          } else {
+            const copy = { exercise: r.exercise, weight: r.weight, reps: r.reps, sets: r.sets, volume: r.volume };
+            map.set(key, copy);
+            grouped.push(copy);
+          }
+        });
+        return grouped;
+      }
+
       function buildCalendarDataForDate(targetDate) {
         const recs = state.records.filter((r) => r.date === targetDate);
         const status = state.dayStatuses[targetDate];
@@ -1619,7 +1774,8 @@
           if (!status && parts.size > 0) {
             title = `筋トレ（${Array.from(parts).join('・')}）`;
           }
-          details = recs.map((r) => {
+          const grouped = aggregateDayRecords(recs);
+          details = grouped.map((r) => {
             const w = r.weight === 0 ? '自重' : `${r.weight}kg`;
             return `${r.exercise} ${w}×${r.reps}×${r.sets}`;
           }).join('\n');
@@ -1984,19 +2140,17 @@
           } else {
             const line = hero.setLines[Math.floor(Math.random() * hero.setLines.length)];
             triggerHeroCutIn('set', line, hero);
-            if (getTodayRecords().length % 2 === 0) {
-              state.messages.push({
-                id: `msg_h_${Date.now()}`,
-                groupId,
-                date: today,
-                time,
-                type: 'hero',
-                heroId: hero.id,
-                text: line
-              });
-              saveState();
-              renderChat();
-            }
+            state.messages.push({
+              id: `msg_h_${Date.now()}`,
+              groupId,
+              date: today,
+              time,
+              type: 'hero',
+              heroId: hero.id,
+              text: line
+            });
+            saveState();
+            renderChat();
           }
         }
 
@@ -2207,14 +2361,15 @@
                 `;
               }
 
-              const rows = items
+              const groupedItems = aggregateDayRecords(items);
+              const rows = groupedItems
                 .map((r) => {
                   const wLabel = r.weight === 0 ? '自重' : `${r.weight}kg`;
                   return `
                     <div class="flex items-center justify-between py-1.5 border-t border-gym-border/60 text-xs">
                       <div>
                         <span class="font-bold text-white">${escapeHtml(r.exercise)}</span>
-                        <span class="text-zinc-400 ml-1.5 font-mono">${escapeHtml(wLabel)} × ${r.reps}回 × ${r.sets}s</span>
+                        <span class="text-zinc-400 ml-1.5 font-mono">${escapeHtml(wLabel)}×${r.reps}×${r.sets}</span>
                       </div>
                       <span class="font-mono font-bold text-gym-blue">${r.volume.toLocaleString()} kg</span>
                     </div>
@@ -2417,6 +2572,14 @@
           soundToggleKnob.className = 'block w-5 h-5 rounded-full bg-white transition-transform translate-x-1';
         }
 
+        if (state.settings.notifyEnabled) {
+          notifToggleBtn.className = 'w-12 h-7 rounded-full bg-gym-neon relative transition-colors';
+          notifToggleKnob.className = 'block w-5 h-5 rounded-full bg-white transition-transform translate-x-6';
+        } else {
+          notifToggleBtn.className = 'w-12 h-7 rounded-full bg-zinc-700 relative transition-colors';
+          notifToggleKnob.className = 'block w-5 h-5 rounded-full bg-white transition-transform translate-x-1';
+        }
+
         if (state.settings.autoSendVoice) {
           autoSendVoiceToggleBtn.className = 'w-12 h-7 rounded-full bg-gym-neon relative transition-colors';
           autoSendVoiceKnob.className = 'block w-5 h-5 rounded-full bg-white transition-transform translate-x-6';
@@ -2464,6 +2627,25 @@
         state.settings.soundEnabled = !state.settings.soundEnabled;
         saveState();
         renderSettings();
+      });
+
+      notifToggleBtn.addEventListener('click', () => {
+        state.settings.notifyEnabled = !state.settings.notifyEnabled;
+        saveState();
+        renderSettings();
+        if (state.settings.notifyEnabled) {
+          if (typeof Notification === 'undefined') {
+            showToast('このブラウザはシステム通知に非対応です');
+          } else if (Notification.permission === 'default') {
+            Notification.requestPermission().then((perm) => {
+              showToast(perm === 'granted' ? '通知をオンにしました！' : '通知が許可されませんでした');
+            }).catch(() => {});
+          } else if (Notification.permission === 'denied') {
+            showToast('端末の設定から通知を許可してください');
+          } else {
+            showToast('通知をオンにしました！');
+          }
+        }
       });
 
       autoSendVoiceToggleBtn.addEventListener('click', () => {
@@ -2599,17 +2781,12 @@
       } catch (e) {}
 
       // --- INIT ---
+      restoreTimerState();
       renderHeader();
       renderQuickTags();
       renderTimer();
       renderChat();
       lucide.createIcons();
-      // Register PWA Service Worker when served over HTTPS/localhost
-      try {
-        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-      } catch (e) {}
     })();
   </script>
 </body>
