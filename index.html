@@ -446,8 +446,12 @@
               Googleカレンダーで開く
             </a>
           </div>
-          <p class="text-[11px] text-zinc-500 leading-relaxed">
-            ※ プレビュー環境からはGoogleカレンダーへの直接の自動書き込みができないため、入力済みテンプレートでGoogleカレンダーを開く連携になっています。
+          <div>
+            <div class="text-[11px] font-medium text-zinc-400 mb-1">登録先カレンダーID（任意・色分け用）</div>
+            <input id="calIdInput" type="text" placeholder="空欄ならメインカレンダー（筋トレ用カレンダーIDで色固定可）" class="w-full px-3 py-2 rounded-xl bg-gym-card border border-gym-border text-xs font-mono text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-gym-blue" />
+          </div>
+          <p class="text-[11px] text-zinc-400 leading-relaxed">
+            ※ GoogleカレンダーのURL仕様上、単体の予定の色（ラベンダー等）をURLから直接指定できません。色を固定したい場合は、Googleカレンダー側で「筋トレ用カレンダー（色をラベンダーに設定）」を作成し、そのカレンダーIDを上に入力してください。
           </p>
         </div>
       </div>
@@ -915,7 +919,8 @@
             soundEnabled: true,
             autoSendVoice: false,
             marvelEffects: true,
-            notifyEnabled: true
+            notifyEnabled: true,
+            calendarId: ''
           },
           records,
           messages
@@ -946,6 +951,7 @@
           if (!parsed.dayStatuses) parsed.dayStatuses = {};
           if (typeof parsed.settings.marvelEffects !== 'boolean') parsed.settings.marvelEffects = true;
           if (typeof parsed.settings.notifyEnabled !== 'boolean') parsed.settings.notifyEnabled = true;
+          if (typeof parsed.settings.calendarId !== 'string') parsed.settings.calendarId = '';
           return parsed;
         } catch (e) {
           return buildInitialSeedState();
@@ -1033,6 +1039,7 @@
       const calDetailsInput = document.getElementById('calDetailsInput');
       const copyCalTextBtn = document.getElementById('copyCalTextBtn');
       const openGoogleCalLink = document.getElementById('openGoogleCalLink');
+      const calIdInput = document.getElementById('calIdInput');
 
       const timerDisplay = document.getElementById('timerDisplay');
       const timerStatusBadge = document.getElementById('timerStatusBadge');
@@ -1797,7 +1804,9 @@
       function updateCalendarLink(datesParam) {
         const text = encodeURIComponent(calTitleInput.value);
         const details = encodeURIComponent(calDetailsInput.value);
-        openGoogleCalLink.href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${datesParam}&details=${details}`;
+        const calId = (calIdInput.value || '').trim();
+        const srcParam = calId ? `&src=${encodeURIComponent(calId)}` : '';
+        openGoogleCalLink.href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${datesParam}&details=${details}${srcParam}`;
       }
 
       let currentCalDatesParam = '';
@@ -1806,6 +1815,7 @@
         const data = buildCalendarDataForDate(targetDate);
         calTitleInput.value = data.title;
         calDetailsInput.value = data.details;
+        calIdInput.value = state.settings.calendarId || '';
         currentCalDatesParam = data.datesParam;
         updateCalendarLink(currentCalDatesParam);
         calendarModal.classList.remove('hidden');
@@ -1814,6 +1824,7 @@
 
       calTitleInput.addEventListener('input', () => updateCalendarLink(currentCalDatesParam));
       calDetailsInput.addEventListener('input', () => updateCalendarLink(currentCalDatesParam));
+      calIdInput.addEventListener('input', () => { state.settings.calendarId = calIdInput.value.trim(); saveState(); updateCalendarLink(currentCalDatesParam); });
 
       calendarSyncHeaderBtn.addEventListener('click', () => {
         openCalendarModalForDate(getLocalDateStr());
