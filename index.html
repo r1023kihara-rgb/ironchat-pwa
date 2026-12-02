@@ -473,6 +473,51 @@
       </div>
     </div>
 
+    <!-- MODAL: FIRST-TIME MAX INPUT (BIG 5) -->
+    <div id="onboardingModal" class="hidden fixed md:absolute inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end md:items-center justify-center p-0 md:p-4">
+      <div class="w-full max-w-md max-h-[90vh] overflow-y-auto custom-scroll bg-gym-surface border-t md:border-2 border-red-600/80 rounded-t-3xl md:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4 shadow-2xl">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block text-[10px] font-black px-2 py-0.5 rounded bg-red-600 text-white uppercase tracking-wider">DEADPOOL CHECK-IN</span>
+            <h2 class="text-lg font-extrabold text-white mt-1">お前の現在のMAXを教えろ</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">初回登録すると、今後のPR更新時にデッドプールが反応するぜ（空欄はスキップ可）。</p>
+          </div>
+          <button id="skipOnboardingBtn" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-gym-card border border-gym-border text-[11px] font-bold text-zinc-400 hover:text-white">
+            スキップ
+          </button>
+        </div>
+
+        <form id="onboardingForm" class="space-y-2.5">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="obBench" class="block text-[11px] font-bold text-zinc-300 mb-1">ベンチプレス (kg)</label>
+              <input id="obBench" type="number" step="0.5" min="0" placeholder="例: 80" class="w-full px-3 py-2.5 rounded-xl bg-gym-card border border-gym-border text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-gym-neon" />
+            </div>
+            <div>
+              <label for="obSquat" class="block text-[11px] font-bold text-zinc-300 mb-1">スクワット (kg)</label>
+              <input id="obSquat" type="number" step="0.5" min="0" placeholder="例: 120" class="w-full px-3 py-2.5 rounded-xl bg-gym-card border border-gym-border text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-gym-neon" />
+            </div>
+            <div>
+              <label for="obDead" class="block text-[11px] font-bold text-zinc-300 mb-1">デッドリフト (kg)</label>
+              <input id="obDead" type="number" step="0.5" min="0" placeholder="例: 140" class="w-full px-3 py-2.5 rounded-xl bg-gym-card border border-gym-border text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-gym-neon" />
+            </div>
+            <div>
+              <label for="obClean" class="block text-[11px] font-bold text-zinc-300 mb-1">ハイクリーン (kg)</label>
+              <input id="obClean" type="number" step="0.5" min="0" placeholder="例: 65" class="w-full px-3 py-2.5 rounded-xl bg-gym-card border border-gym-border text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-gym-neon" />
+            </div>
+          </div>
+          <div>
+            <label for="obPullup" class="block text-[11px] font-bold text-zinc-300 mb-1">懸垂・連続MAX回数 (回)</label>
+            <input id="obPullup" type="number" min="0" placeholder="例: 10" class="w-full px-3 py-2.5 rounded-xl bg-gym-card border border-gym-border text-sm font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-gym-neon" />
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-red-600 hover:brightness-110 text-white text-sm font-black tracking-wide active:scale-95 transition shadow-lg shadow-red-600/25">
+            MAXを登録して始める ⚔️
+          </button>
+        </form>
+      </div>
+    </div>
+
     <!-- MODAL 4: SETTINGS -->
     <div id="settingsModal" class="hidden fixed md:absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4">
       <div class="w-full max-w-md bg-gym-surface border-t md:border border-gym-border rounded-t-3xl md:rounded-2xl p-5 space-y-4 shadow-2xl">
@@ -538,6 +583,9 @@
           </div>
 
           <div class="pt-2 border-t border-gym-border space-y-2">
+            <button id="openOnboardingFromSettingsBtn" type="button" class="w-full mb-2 py-2.5 rounded-xl bg-red-600/15 border border-red-500/40 text-xs font-bold text-red-400 hover:bg-red-600/25 active:scale-95 transition">
+              MAX値（BIG5）を登録・再設定する ⚔️
+            </button>
             <div class="text-xs font-medium text-zinc-400">データ保護・バックアップ</div>
             <div class="flex items-center gap-2">
               <button id="exportBackupBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gym-card border border-zinc-600 text-xs font-bold text-white hover:border-gym-neon active:scale-95 transition flex items-center justify-center gap-1.5">
@@ -911,6 +959,7 @@
         ];
 
         return {
+          onboardingDone: true,
           activeExercise: 'ベンチプレス',
           exercises: DEFAULT_EXERCISES.map((e) => ({ ...e })),
           dayStatuses,
@@ -2450,7 +2499,7 @@
             <div class="rounded-2xl bg-gym-card border border-gym-border p-3.5">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold text-white">${escapeHtml(selectedHistoryExercise)} の推移</span>
-                <span class="text-[10px] text-zinc-400">最高重量 & 日別総負荷量</span>
+                <span class="text-[10px] text-zinc-400">最高重量(kg) & 合計回数(回)</span>
               </div>
               <div class="relative h-60 w-full">
                 <canvas id="trendChartCanvas"></canvas>
@@ -2462,13 +2511,13 @@
           const exRecs = state.records.filter((r) => r.exercise === selectedHistoryExercise);
           const dateMap = {};
           exRecs.forEach((r) => {
-            if (!dateMap[r.date]) dateMap[r.date] = { maxW: 0, vol: 0 };
+            if (!dateMap[r.date]) dateMap[r.date] = { maxW: 0, totalReps: 0 };
             if (r.weight > dateMap[r.date].maxW) dateMap[r.date].maxW = r.weight;
-            dateMap[r.date].vol += r.volume;
+            dateMap[r.date].totalReps += (r.reps * r.sets);
           });
           const labels = Object.keys(dateMap).sort();
           const maxWeights = labels.map((d) => dateMap[d].maxW);
-          const volumes = labels.map((d) => dateMap[d].vol);
+          const totalRepsArr = labels.map((d) => dateMap[d].totalReps);
 
           const canvas = document.getElementById('trendChartCanvas');
           if (canvas && typeof Chart !== 'undefined') {
@@ -2478,13 +2527,13 @@
                 labels: labels.map((d) => d.slice(5)),
                 datasets: [
                   {
-                    label: '総負荷量 (kg)',
-                    data: volumes,
+                    label: '合計回数 (回)',
+                    data: totalRepsArr,
                     backgroundColor: 'rgba(226, 232, 240, 0.28)',
                     borderColor: '#E2E8F0',
                     borderWidth: 1.5,
                     borderRadius: 6,
-                    yAxisID: 'yVol',
+                    yAxisID: 'yReps',
                     order: 2
                   },
                   {
@@ -2521,7 +2570,7 @@
                     ticks: { color: '#EF4444', font: { size: 10 } },
                     grid: { color: 'rgba(255,255,255,0.06)' }
                   },
-                  yVol: {
+                  yReps: {
                     type: 'linear',
                     position: 'right',
                     beginAtZero: true,
@@ -2792,6 +2841,145 @@
       } catch (e) {}
 
       // --- INIT ---
+      const onboardingModal = document.getElementById('onboardingModal');
+      const onboardingForm = document.getElementById('onboardingForm');
+      const skipOnboardingBtn = document.getElementById('skipOnboardingBtn');
+      const openOnboardingFromSettingsBtn = document.getElementById('openOnboardingFromSettingsBtn');
+      const obBench = document.getElementById('obBench');
+      const obSquat = document.getElementById('obSquat');
+      const obDead = document.getElementById('obDead');
+      const obClean = document.getElementById('obClean');
+      const obPullup = document.getElementById('obPullup');
+
+      function openOnboardingModal() {
+        onboardingModal.classList.remove('hidden');
+      }
+
+      skipOnboardingBtn.addEventListener('click', () => {
+        state.onboardingDone = true;
+        saveState();
+        onboardingModal.classList.add('hidden');
+        if (state.settings.marvelEffects) {
+          const hero = MARVEL_HEROES[0];
+          const skipLine = 'おい、MAX入力すらビビってスキップかよ！？まぁいい、チャット欄で実力見せてみろ。';
+          state.messages.push({
+            id: `msg_h_ob_${Date.now()}`,
+            date: getLocalDateStr(),
+            time: nowTimeStr(),
+            type: 'hero',
+            heroId: hero.id,
+            text: skipLine
+          });
+          saveState();
+          renderChat();
+          triggerHeroCutIn('set', skipLine, hero);
+        }
+      });
+
+      openOnboardingFromSettingsBtn.addEventListener('click', () => {
+        settingsModal.classList.add('hidden');
+        openOnboardingModal();
+      });
+
+      onboardingForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const today = getLocalDateStr();
+        const time = nowTimeStr();
+        const entries = [
+          { ex: 'ベンチプレス', w: parseFloat(obBench.value), r: 1 },
+          { ex: 'スクワット', w: parseFloat(obSquat.value), r: 1 },
+          { ex: 'デッドリフト', w: parseFloat(obDead.value), r: 1 },
+          { ex: 'ハイクリーン', w: parseFloat(obClean.value), r: 1 }
+        ];
+        const pullupReps = parseInt(obPullup.value, 10);
+
+        let addedCount = 0;
+        const summaryParts = [];
+        let big3 = 0;
+
+        entries.forEach((item) => {
+          if (!isNaN(item.w) && item.w > 0) {
+            addedCount++;
+            if (item.ex === 'ベンチプレス' || item.ex === 'スクワット' || item.ex === 'デッドリフト') {
+              big3 += item.w;
+            }
+            summaryParts.push(`${item.ex} ${item.w}kg`);
+            const recId = `rec_ob_${Date.now()}_${addedCount}`;
+            state.records.push({
+              id: recId,
+              date: today,
+              time,
+              exercise: item.ex,
+              weight: item.w,
+              reps: 1,
+              sets: 1,
+              setIndex: 1,
+              volume: item.w
+            });
+          }
+        });
+
+        if (!isNaN(pullupReps) && pullupReps > 0) {
+          addedCount++;
+          summaryParts.push(`懸垂 ${pullupReps}回`);
+          state.records.push({
+            id: `rec_ob_${Date.now()}_pu`,
+            date: today,
+            time,
+            exercise: '懸垂',
+            weight: 0,
+            reps: pullupReps,
+            sets: 1,
+            setIndex: 1,
+            volume: 0
+          });
+        }
+
+        state.onboardingDone = true;
+        onboardingModal.classList.add('hidden');
+
+        if (addedCount > 0) {
+          state.messages.push({
+            id: `msg_sys_ob_${Date.now()}`,
+            date: today,
+            time,
+            type: 'system',
+            text: `初期MAXを登録しました：${summaryParts.join(' / ')}`
+          });
+
+          const hero = MARVEL_HEROES[1] || MARVEL_HEROES[0];
+          let roast = '';
+          if (big3 >= 400) {
+            roast = `BIG3合計 ${big3}kg？ほう、X-フォースの面接くらいは通るかもな。ただし主役の座は譲らねぇぞ！`;
+          } else if (big3 > 0) {
+            roast = `${summaryParts.slice(0, 3).join('・')}ねぇ…。その数字、俺ちゃんが片手でチミチャンガ食いながら挙げられそうだぜ？まぁせいぜい足掻いてみろよ！`;
+          } else {
+            roast = `${summaryParts.join('・')}か。まずはその記録をぶち抜くところからだな！`;
+          }
+
+          if (state.settings.marvelEffects) {
+            state.messages.push({
+              id: `msg_h_ob_${Date.now()}`,
+              date: today,
+              time,
+              type: 'hero',
+              heroId: hero.id,
+              text: roast
+            });
+            triggerHeroCutIn('pr', roast, hero);
+          }
+        }
+
+        saveState();
+        renderHeader();
+        renderQuickTags();
+        renderChat();
+      });
+
+      if (!state.onboardingDone && state.records.length === 0) {
+        openOnboardingModal();
+      }
+
       restoreTimerState();
       renderHeader();
       renderQuickTags();
