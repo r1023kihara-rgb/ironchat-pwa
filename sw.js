@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironchat-pwa-v2';
+const CACHE_NAME = 'ironchat-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
